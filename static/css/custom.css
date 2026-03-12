@@ -1,0 +1,104 @@
+body {
+    background-color: #f8f9fa;
+}
+
+.card {
+    transition: box-shadow 0.2s;
+}
+
+.card:hover {
+    box-shadow: 0 .25rem .75rem rgba(0,0,0,.1) !important;
+}
+
+.navbar-brand {
+    font-weight: 600;
+    letter-spacing: .02em;
+}
+
+.table th {
+    font-weight: 600;
+    font-size: .875rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+canvas#verbrauchChart {
+    width: 100% !important;
+}
+
+/* ── Bottom Navigation (Mobile) ── */
+.bottom-nav {
+    height: 62px;
+    z-index: 1030;
+}
+
+.bottom-nav .nav-link {
+    padding: 0.4rem 0;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    color: rgba(255,255,255,0.65);
+}
+
+.bottom-nav .nav-link.active,
+.bottom-nav .nav-link:hover {
+    color: #fff;
+}
+
+.bottom-nav .nav-link i {
+    font-size: 1.35rem;
+    display: block;
+}
+
+/* Platz für Bottom-Nav auf Mobile */
+@media (max-width: 767.98px) {
+    body {
+        padding-bottom: 70px;
+    }
+
+    /* Größere Touch-Targets für Buttons */
+    .btn:not(.btn-sm) {
+        min-height: 44px;
+    }
+
+    /* Dashboard-Kacheln: Buttons nebeneinander, volles Touch-Target */
+    .card-footer .btn-sm {
+        min-height: 40px;
+        flex: 1;
+        text-align: center;
+    }
+
+    /* Verlauf-Header: Buttons umbrechen */
+    .verlauf-header {
+        flex-wrap: wrap;
+        gap: 0.5rem !important;
+    }
+
+    .verlauf-header h4 {
+        font-size: 1rem;
+        margin-bottom: 0;
+    }
+
+    /* Diagramm-Tabs: kompakt */
+    .periode-tab-label-long {
+        display: none;
+    }
+
+    .periode-tab-label-short {
+        display: inline;
+    }
+}
+
+@media (min-width: 768px) {
+    .periode-tab-label-long {
+        display: inline;
+    }
+
+    .periode-tab-label-short {
+        display: none;
+    }
+}
+
+/* Verlauf Mobile-Karte */
+.verlauf-card-mobile {
+    border-left: 3px solid #dee2e6;
+}

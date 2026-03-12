@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+{% block title %}Verlauf – {{ tank.name }}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('tanks') }}">Tanks</a></li>
+        <li class="breadcrumb-item active">{{ tank.name }}</li>
+    </ol>
+</nav>
+
+<div class="d-flex align-items-center mb-3 verlauf-header">
+    <h4 class="me-auto mb-0">
+        <i class="bi bi-fuel-pump me-1" style="color: {{ tank.farbe }}"></i>
+        {{ tank.name }}
+    </h4>
+    <a href="{{ url_for('tank_eintragen', tank_id=tank.id) }}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-circle me-1"></i>Eintragen
+    </a>
+    <a href="{{ url_for('tank_bearbeiten', tank_id=tank.id) }}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-gear"></i>
+    </a>
+</div>
+
+{% if not eintraege %}
+<div class="alert alert-info">Noch keine Ablesungen vorhanden.</div>
+{% else %}
+
+<!-- Mobile: Karten-Ansicht -->
+<div class="d-md-none">
+{% for e in eintraege %}
+<div class="card mb-2 shadow-sm verlauf-card-mobile"
+     style="border-left-color: {{ tank.farbe }} !important;">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-semibold">{{ e.ablesung.datum.strftime('%d.%m.%Y') }}</span>
+            <form method="post"
+                  action="{{ url_for('tank_ablesung_loeschen', ablesung_id=e.ablesung.id) }}"
+                  onsubmit="return confirm('Ablesung löschen?')">
+                <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-0">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </form>
+        </div>
+
+        <div class="row g-2 small">
+            <div class="col-5">
+                <div class="text-muted">Füllstand</div>
+                <span class="fw-semibold fs-5">{{ e.ablesung.fuellstand_liter|int }}</span>
+                <span class="text-muted"> L</span>
+                <div class="text-muted">@ {{ e.ablesung.fuellstand_cm|int }} cm</div>
+            </div>
+
+            {% if tank.kapazitaet_liter and tank.kapazitaet_liter > 0 %}
+            {% set pct = (e.ablesung.fuellstand_liter / tank.kapazitaet_liter * 100)|round(0)|int %}
+            <div class="col-3">
+                <div class="text-muted">Füllgrad</div>
+                <span class="fw-semibold">{{ pct }}%</span>
+                <div class="progress mt-1" style="height: 6px;">
+                    <div class="progress-bar {% if pct > 50 %}bg-success{% elif pct > 25 %}bg-warning{% else %}bg-danger{% endif %}"
+                         style="width: {{ pct }}%"></div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if e.verbrauch is not none %}
+            <div class="col-4">
+                <div class="text-muted">Verbrauch</div>
+                {% if e.verbrauch > 0 %}
+                <span class="text-danger fw-semibold">−{{ e.verbrauch|int }} L</span>
+                {% elif e.verbrauch < 0 %}
+                <span class="text-success fw-semibold">+{{ (e.verbrauch * -1)|int }} L</span>
+                <div class="text-muted" style="font-size:0.75rem;">Befüllung</div>
+                {% else %}
+                <span class="text-muted">±0 L</span>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if e.lph is not none %}
+            <div class="col-12">
+                <span class="badge bg-secondary">
+                    <i class="bi bi-clock me-1"></i>
+                    {{ e.bh_diff }} h &nbsp;|&nbsp; {{ e.lph }} L/h
+                </span>
+            </div>
+            {% elif e.ablesung.betriebsstunden is not none %}
+            <div class="col-12">
+                <span class="text-muted" style="font-size:0.8rem;">
+                    <i class="bi bi-clock me-1"></i>{{ '%.1f'|format(e.ablesung.betriebsstunden)|replace('.', ',') }} h
+                </span>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if e.ablesung.notiz %}
+        <div class="text-muted small mt-1">
+            <i class="bi bi-chat-left-text me-1"></i>{{ e.ablesung.notiz }}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+</div>
+
+<!-- Desktop: Tabelle -->
+<div class="d-none d-md-block table-responsive">
+<table class="table table-hover align-middle">
+    <thead class="table-light">
+        <tr>
+            <th>Datum</th>
+            <th class="text-end">Füllstand</th>
+            <th class="text-end">cm</th>
+            {% if tank.kapazitaet_liter %}<th class="text-end">%</th>{% endif %}
+            <th class="text-end">Verbrauch</th>
+            {% if tank.betrst_zaehler %}
+            <th class="text-end">Betriebsst.</th>
+            <th class="text-end">L/h</th>
+            {% endif %}
+            <th>Notiz</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for e in eintraege %}
+    <tr>
+        <td>{{ e.ablesung.datum.strftime('%d.%m.%Y') }}</td>
+        <td class="text-end fw-semibold">
+            {{ e.ablesung.fuellstand_liter|int }}
+            <small class="text-muted"> L</small>
+        </td>
+        <td class="text-end text-muted">{{ e.ablesung.fuellstand_cm|int }}</td>
+
+        {% if tank.kapazitaet_liter %}
+        {% set pct = (e.ablesung.fuellstand_liter / tank.kapazitaet_liter * 100)|round(1) %}
+        <td class="text-end">
+            <span class="badge {% if pct > 50 %}bg-success{% elif pct > 25 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                {{ pct }}%
+            </span>
+        </td>
+        {% endif %}
+
+        <td class="text-end">
+            {% if e.verbrauch is not none %}
+                {% if e.verbrauch > 0 %}
+                <span class="text-danger">−{{ e.verbrauch|int }}</span>
+                <small class="text-muted"> L</small>
+                {% elif e.verbrauch < 0 %}
+                <span class="text-success">+{{ (e.verbrauch * -1)|int }}</span>
+                <small class="text-muted"> L Befüllung</small>
+                {% else %}
+                <span class="text-muted">±0</span>
+                {% endif %}
+            {% else %}
+                <span class="text-muted">–</span>
+            {% endif %}
+        </td>
+
+        {% if tank.betrst_zaehler %}
+        <td class="text-end text-muted">
+            {% if e.ablesung.betriebsstunden is not none %}
+            {{ '%.1f'|format(e.ablesung.betriebsstunden)|replace('.', ',') }} h
+            {% if e.bh_diff is not none %}
+            <br><small class="text-muted">(+{{ e.bh_diff }} h)</small>
+            {% endif %}
+            {% else %}–{% endif %}
+        </td>
+        <td class="text-end">
+            {% if e.lph is not none %}
+            <span class="badge bg-secondary">{{ e.lph }} L/h</span>
+            {% else %}<span class="text-muted">–</span>{% endif %}
+        </td>
+        {% endif %}
+
+        <td><small class="text-muted">{{ e.ablesung.notiz or '' }}</small></td>
+        <td>
+            <form method="post"
+                  action="{{ url_for('tank_ablesung_loeschen', ablesung_id=e.ablesung.id) }}"
+                  onsubmit="return confirm('Ablesung löschen?')">
+                <button type="submit" class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% endif %}
+{% endblock %}

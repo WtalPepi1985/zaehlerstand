@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+{% block title %}Eintragen – {{ tank.name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+<div class="col-12 col-md-6 col-lg-5">
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('tanks') }}">Tanks</a></li>
+        <li class="breadcrumb-item active">{{ tank.name }}</li>
+    </ol>
+</nav>
+
+<div class="card shadow-sm">
+    <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-fuel-pump fs-5" style="color: {{ tank.farbe }}"></i>
+        <strong>{{ tank.name }}</strong>
+        <span class="text-muted ms-auto small">{{ tank.typ_label() }}</span>
+    </div>
+    <div class="card-body">
+
+        {% if letzter %}
+        <div class="alert alert-light border mb-4">
+            <small class="text-muted">Letzter Stand:</small><br>
+            <strong>{{ letzter.fuellstand_liter|int }} L</strong>
+            <span class="text-muted ms-1">bei {{ letzter.fuellstand_cm|int }} cm</span>
+            {% if tank.kapazitaet_liter %}
+            <span class="badge ms-2"
+                  style="background-color: {{ tank.farbe }}">
+                {{ (letzter.fuellstand_liter / tank.kapazitaet_liter * 100)|round(0)|int }}%
+            </span>
+            {% endif %}
+            <span class="d-block text-muted small mt-1">
+                <i class="bi bi-calendar3 me-1"></i>{{ letzter.datum.strftime('%d.%m.%Y') }}
+            </span>
+        </div>
+        {% endif %}
+
+        <form method="post">
+
+            <!-- Füllstand Eingabe -->
+            <div class="mb-3">
+                <label for="fuellstand_cm" class="form-label fw-semibold">
+                    Füllstand (cm)
+                </label>
+                <div class="input-group input-group-lg">
+                    <input type="text" class="form-control form-control-lg"
+                           id="fuellstand_cm" name="fuellstand_cm"
+                           required inputmode="decimal"
+                           placeholder="z.B. 95"
+                           autofocus>
+                    <span class="input-group-text">cm</span>
+                </div>
+                {% if tank.hoehe_mm %}
+                <div class="form-text">Max. {{ (tank.hoehe_mm / 10)|int }} cm</div>
+                {% endif %}
+            </div>
+
+            <!-- Live-Vorschau -->
+            <div id="vorschau" class="alert alert-primary py-2 mb-3" style="display:none;">
+                <div class="d-flex align-items-center gap-3">
+                    <div>
+                        <div class="text-muted small">Berechnet</div>
+                        <span class="fs-4 fw-bold" id="liter_preview">–</span>
+                        <span class="text-muted"> L</span>
+                    </div>
+                    {% if tank.kapazitaet_liter %}
+                    <div class="flex-fill">
+                        <div class="text-muted small mb-1">
+                            <span id="pct_preview">–</span>%
+                            von {{ tank.kapazitaet_liter|int }} L
+                        </div>
+                        <div class="progress" style="height: 10px;">
+                            <div id="pct_bar" class="progress-bar bg-primary"
+                                 style="width: 0%"></div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Betriebsstunden (nur wenn verknüpft) -->
+            {% if tank.betrst_zaehler %}
+            <div class="mb-3">
+                <label for="betriebsstunden" class="form-label fw-semibold">
+                    <i class="bi bi-clock me-1"></i>
+                    {{ tank.betrst_zaehler.name }} aktuell ({{ tank.betrst_zaehler.einheit }})
+                </label>
+                <div class="input-group">
+                    <input type="text" class="form-control" id="betriebsstunden"
+                           name="betriebsstunden" inputmode="decimal"
+                           placeholder="z.B. 4215,5"
+                           {% if letzter_bh %}value="{{ '%.1f'|format(letzter_bh.wert)|replace('.', ',') }}"{% endif %}>
+                    <span class="input-group-text">{{ tank.betrst_zaehler.einheit }}</span>
+                </div>
+                {% if letzter_bh %}
+                <div class="form-text">
+                    Letzter bekannter Stand: {{ '%.1f'|format(letzter_bh.wert)|replace('.', ',') }}
+                    {{ tank.betrst_zaehler.einheit }}
+                    ({{ letzter_bh.datum.strftime('%d.%m.%Y') }})
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <!-- Datum -->
+            <div class="mb-3">
+                <label for="datum" class="form-label fw-semibold">Datum</label>
+                <input type="date" class="form-control form-control-lg"
+                       id="datum" name="datum" value="{{ heute }}">
+            </div>
+
+            <!-- Notiz -->
+            <div class="mb-4">
+                <label for="notiz" class="form-label fw-semibold">
+                    Notiz <small class="text-muted">(optional)</small>
+                </label>
+                <input type="text" class="form-control" id="notiz" name="notiz"
+                       maxlength="200" placeholder="z.B. nach Befüllung">
+            </div>
+
+            <div class="d-grid d-sm-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-lg">
+                    <i class="bi bi-check-circle me-1"></i>Speichern
+                </button>
+                <a href="{{ url_for('tanks') }}" class="btn btn-outline-secondary btn-lg">
+                    Abbrechen
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const LPC = {{ tank.liter_pro_cm }};
+const KAP = {{ tank.kapazitaet_liter if tank.kapazitaet_liter else 'null' }};
+
+document.getElementById('fuellstand_cm').addEventListener('input', function () {
+    const cm = parseFloat(this.value.replace(',', '.'));
+    const vorschau = document.getElementById('vorschau');
+
+    if (isNaN(cm) || cm < 0) {
+        vorschau.style.display = 'none';
+        return;
+    }
+
+    const liter = Math.round(cm * LPC);
+    document.getElementById('liter_preview').textContent = liter;
+    vorschau.style.display = '';
+
+    if (KAP) {
+        const pct = Math.min(100, Math.round(liter / KAP * 100));
+        document.getElementById('pct_preview').textContent = pct;
+        const bar = document.getElementById('pct_bar');
+        bar.style.width = pct + '%';
+        bar.className = 'progress-bar ' +
+            (pct > 50 ? 'bg-success' : pct > 25 ? 'bg-warning' : 'bg-danger');
+    }
+});
+</script>
+{% endblock %}

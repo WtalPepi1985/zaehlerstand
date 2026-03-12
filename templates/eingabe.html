@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% block title %}Eingabe – {{ zaehler.name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+<div class="col-12 col-md-6 col-lg-5">
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active">{{ zaehler.name }}</li>
+    </ol>
+</nav>
+
+<div class="card shadow-sm">
+    <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi {{ zaehler.icon }} fs-5" style="color: {{ zaehler.farbe }}"></i>
+        <strong>{{ zaehler.name }}</strong>
+        <span class="text-muted ms-auto">{{ zaehler.einheit }}</span>
+        {% if zaehler.hat_tarife %}
+        <span class="badge bg-secondary">HT / NT</span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+
+        {% if letzter %}
+        <div class="alert alert-light border mb-4">
+            <small class="text-muted">Letzter Stand:</small><br>
+            {% if zaehler.hat_tarife and letzter.ht is defined %}
+            <strong>{{ '%.3f'|format(letzter.wert)|replace('.', ',') }} {{ zaehler.einheit }}</strong>
+            <span class="text-muted ms-2 small">(HT {{ '%.3f'|format(letzter.ht)|replace('.', ',') }} + NT {{ '%.3f'|format(letzter.nt)|replace('.', ',') }})</span>
+            {% else %}
+            <strong>{{ '%.3f'|format(letzter.wert)|replace('.', ',') }} {{ zaehler.einheit }}</strong>
+            {% endif %}
+            am {{ letzter.datum.strftime('%d.%m.%Y') }}
+        </div>
+        {% endif %}
+
+        <form method="post">
+            {% if zaehler.hat_tarife %}
+            <!-- Zwei-Tarif Eingabe -->
+            <div class="mb-3">
+                <label class="form-label fw-semibold">
+                    <span class="badge" style="background-color: #6c757d">HT</span>
+                    Haupttarif ({{ zaehler.einheit }})
+                </label>
+                <input type="text" class="form-control form-control-lg"
+                       name="wert_ht" required
+                       placeholder="z.B. 8765,432"
+                       inputmode="decimal"
+                       autofocus>
+                <div class="form-text">Hochtarif / Tagstrom</div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">
+                    <span class="badge bg-info text-dark">NT</span>
+                    Nebentarif ({{ zaehler.einheit }})
+                </label>
+                <input type="text" class="form-control form-control-lg"
+                       name="wert_nt" required
+                       placeholder="z.B. 3210,987"
+                       inputmode="decimal">
+                <div class="form-text">Niedertarif / Nachtstrom</div>
+            </div>
+            {% else %}
+            <!-- Einzel-Zähler Eingabe -->
+            <div class="mb-3">
+                <label for="wert" class="form-label fw-semibold">
+                    Zählerstand ({{ zaehler.einheit }})
+                </label>
+                <input type="text" class="form-control form-control-lg"
+                       id="wert" name="wert" required
+                       placeholder="z.B. 12345,678"
+                       inputmode="decimal"
+                       autofocus>
+            </div>
+            {% endif %}
+
+            <div class="mb-3">
+                <label for="datum" class="form-label fw-semibold">Datum</label>
+                <input type="date" class="form-control form-control-lg"
+                       id="datum" name="datum" value="{{ heute }}">
+            </div>
+            <div class="mb-4">
+                <label for="notiz" class="form-label fw-semibold">
+                    Notiz <small class="text-muted">(optional)</small>
+                </label>
+                <input type="text" class="form-control"
+                       id="notiz" name="notiz" maxlength="200"
+                       placeholder="z.B. nach Zähleraustausch">
+            </div>
+            <div class="d-grid d-sm-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-lg btn-sm-normal">
+                    <i class="bi bi-check-circle me-1"></i>Speichern
+                </button>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary btn-lg btn-sm-normal">
+                    Abbrechen
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+</div>
+</div>
+{% endblock %}

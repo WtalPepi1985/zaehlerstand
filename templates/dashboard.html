@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fs-4 mb-0"><i class="bi bi-grid-3x3-gap me-2"></i>Dashboard</h2>
+</div>
+
+{% if not zaehler_liste %}
+<div class="alert alert-info">
+    Noch keine Zähler vorhanden.
+    <a href="{{ url_for('einstellungen') }}">Jetzt anlegen</a>
+</div>
+{% endif %}
+
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+{% for z in zaehler_liste %}
+<div class="col">
+    <div class="card h-100 shadow-sm border-top border-3" style="border-color: {{ z.farbe }} !important;">
+        <div class="card-body">
+            <div class="d-flex align-items-center mb-3">
+                <i class="bi {{ z.icon }} fs-2 me-3" style="color: {{ z.farbe }}"></i>
+                <div>
+                    <h5 class="card-title mb-0">{{ z.name }}</h5>
+                    <small class="text-muted">{{ z.einheit }}</small>
+                </div>
+            </div>
+
+            {% set letzter = z.letzter_stand() %}
+            {% if letzter %}
+            <div class="mb-2">
+                <span class="fs-4 fw-bold">{{ '%.3f'|format(letzter.wert)|replace('.', ',') }}</span>
+                <span class="text-muted ms-1">{{ z.einheit }}</span>
+            </div>
+            {% if z.hat_tarife and letzter.ht is defined %}
+            <div class="text-muted small mb-1">
+                <span class="badge" style="background-color: #6c757d">HT</span>
+                {{ '%.3f'|format(letzter.ht)|replace('.', ',') }}
+                <span class="badge bg-info text-dark ms-2">NT</span>
+                {{ '%.3f'|format(letzter.nt)|replace('.', ',') }}
+                {{ z.einheit }}
+            </div>
+            {% endif %}
+            <div class="text-muted small mb-3">
+                <i class="bi bi-calendar3 me-1"></i>{{ letzter.datum.strftime('%d.%m.%Y') }}
+            </div>
+            {% set mv = z.monatsverbrauch() %}
+            {% if mv is not none %}
+            <div class="mb-3">
+                <span class="badge" style="background-color: {{ z.farbe }}">
+                    Diesen Monat: {{ '%.3f'|format(mv)|replace('.', ',') }} {{ z.einheit }}
+                </span>
+            </div>
+            {% endif %}
+            {% else %}
+            <div class="text-muted fst-italic mb-3">Noch keine Ablesungen</div>
+            {% endif %}
+        </div>
+        <div class="card-footer bg-transparent border-0 pb-3">
+            <div class="d-flex gap-2">
+                <a href="{{ url_for('eingabe', zaehler_id=z.id) }}"
+                   class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus-circle me-1"></i>Eintragen
+                </a>
+                <a href="{{ url_for('verlauf', zaehler_id=z.id) }}"
+                   class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-list-ul me-1"></i>Verlauf
+                </a>
+                <a href="{{ url_for('diagramme', zaehler_id=z.id) }}"
+                   class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-bar-chart me-1"></i>Diagramme
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,279 @@
+{% extends 'base.html' %}
+{% block title %}Verlauf – {{ zaehler.name }}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active">{{ zaehler.name }}</li>
+    </ol>
+</nav>
+
+<div class="d-flex align-items-center mb-3 verlauf-header">
+    <h4 class="me-auto mb-0">
+        <i class="bi {{ zaehler.icon }} me-1" style="color: {{ zaehler.farbe }}"></i>
+        {{ zaehler.name }}
+        {% if zaehler.hat_tarife %}
+        <span class="badge bg-secondary ms-1" style="font-size: 0.7rem">HT/NT</span>
+        {% endif %}
+    </h4>
+    <a href="{{ url_for('eingabe', zaehler_id=zaehler.id) }}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-circle me-1"></i>Eintragen
+    </a>
+    <a href="{{ url_for('diagramme', zaehler_id=zaehler.id) }}" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-bar-chart me-1"></i>Diagramme
+    </a>
+</div>
+
+{% if not eintraege %}
+<div class="alert alert-info">Noch keine Ablesungen vorhanden.</div>
+
+{% elif tarif_modus %}
+
+{# ── Makro Verbrauchsanzeige ── #}
+{% macro vb(v) %}
+    {% if v is not none %}
+        {% if v >= 0 %}<span class="text-success">+{{ '%.3f'|format(v)|replace('.', ',') }}</span>
+        {% else %}<span class="text-danger">{{ '%.3f'|format(v)|replace('.', ',') }}</span>{% endif %}
+    {% else %}<span class="text-muted">–</span>{% endif %}
+{% endmacro %}
+
+<!-- HT/NT: Mobile Karten -->
+<div class="d-md-none">
+{% for e in eintraege %}
+<div class="card mb-2 shadow-sm verlauf-card-mobile">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fw-semibold">{{ e.datum.strftime('%d.%m.%Y') }}</span>
+            <div class="d-flex gap-1">
+                {% if e.ht_id %}
+                <form method="post" action="{{ url_for('ablesung_loeschen', ablesung_id=e.ht_id) }}"
+                      onsubmit="return confirm('HT-Ablesung löschen?')">
+                    <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-0">
+                        <small>HT</small> <i class="bi bi-trash"></i>
+                    </button>
+                </form>
+                {% endif %}
+                {% if e.nt_id %}
+                <form method="post" action="{{ url_for('ablesung_loeschen', ablesung_id=e.nt_id) }}"
+                      onsubmit="return confirm('NT-Ablesung löschen?')">
+                    <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-0">
+                        <small>NT</small> <i class="bi bi-trash"></i>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        <div class="row g-2 small">
+            <div class="col-6">
+                <div class="text-muted">Stand HT / NT</div>
+                <span>{{ '%.3f'|format(e.ht)|replace('.', ',') if e.ht is not none else '–' }}</span>
+                <span class="text-muted"> / </span>
+                <span>{{ '%.3f'|format(e.nt)|replace('.', ',') if e.nt is not none else '–' }}</span>
+            </div>
+            <div class="col-6">
+                <div class="text-muted">Gesamt</div>
+                <span class="fw-semibold">
+                    {{ '%.3f'|format(e.total)|replace('.', ',') if e.total is not none else '–' }}
+                </span>
+                {% if e.total is not none %}<span class="text-muted"> {{ zaehler.einheit }}</span>{% endif %}
+            </div>
+            {% if e.verbrauch is not none %}
+            <div class="col-12">
+                <span class="text-muted">Verb.:</span>
+                HT {{ vb(e.verbrauch_ht) }} &nbsp;/&nbsp;
+                NT {{ vb(e.verbrauch_nt) }} &nbsp;/&nbsp;
+                Σ <strong>{{ vb(e.verbrauch) }}</strong>
+                <span class="text-muted"> {{ zaehler.einheit }}</span>
+            </div>
+            {% endif %}
+        </div>
+        {% if e.notiz %}
+        <div class="text-muted small mt-1"><i class="bi bi-chat-left-text me-1"></i>{{ e.notiz }}</div>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+</div>
+
+<!-- HT/NT: Desktop Tabelle -->
+<div class="d-none d-md-block table-responsive">
+<table class="table table-hover align-middle">
+    <thead class="table-light">
+        <tr>
+            <th rowspan="2" class="align-middle">Datum</th>
+            <th colspan="2" class="text-center border-start">Stand</th>
+            <th rowspan="2" class="text-end align-middle border-start">Gesamt</th>
+            <th colspan="3" class="text-center border-start">Verbrauch</th>
+            <th rowspan="2" class="align-middle">Notiz</th>
+            <th rowspan="2"></th>
+        </tr>
+        <tr>
+            <th class="text-end border-start">
+                <span class="badge" style="background-color: #6c757d">HT</span>
+            </th>
+            <th class="text-end">
+                <span class="badge bg-info text-dark">NT</span>
+            </th>
+            <th class="text-end border-start">
+                <span class="badge" style="background-color: #6c757d">HT</span>
+            </th>
+            <th class="text-end">
+                <span class="badge bg-info text-dark">NT</span>
+            </th>
+            <th class="text-end fw-bold">Σ</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% macro verbrauch_cell(v) %}
+        {% if v is not none %}
+            {% if v >= 0 %}<span class="text-success">+{{ '%.3f'|format(v)|replace('.', ',') }}</span>
+            {% else %}<span class="text-danger">{{ '%.3f'|format(v)|replace('.', ',') }}</span>{% endif %}
+        {% else %}<span class="text-muted">–</span>{% endif %}
+    {% endmacro %}
+    {% for e in eintraege %}
+    <tr>
+        <td>{{ e.datum.strftime('%d.%m.%Y') }}</td>
+        <td class="text-end border-start">
+            {% if e.ht is not none %}{{ '%.3f'|format(e.ht)|replace('.', ',') }}
+            {% else %}<span class="text-muted">–</span>{% endif %}
+        </td>
+        <td class="text-end">
+            {% if e.nt is not none %}{{ '%.3f'|format(e.nt)|replace('.', ',') }}
+            {% else %}<span class="text-muted">–</span>{% endif %}
+        </td>
+        <td class="text-end fw-semibold border-start">
+            {% if e.total is not none %}{{ '%.3f'|format(e.total)|replace('.', ',') }}
+            {% else %}<span class="text-muted">–</span>{% endif %}
+            {% if e.total is not none %}<small class="text-muted"> {{ zaehler.einheit }}</small>{% endif %}
+        </td>
+        <td class="text-end border-start">{{ verbrauch_cell(e.verbrauch_ht) }}</td>
+        <td class="text-end">{{ verbrauch_cell(e.verbrauch_nt) }}</td>
+        <td class="text-end fw-semibold">
+            {{ verbrauch_cell(e.verbrauch) }}
+            {% if e.verbrauch is not none %}<small class="text-muted"> {{ zaehler.einheit }}</small>{% endif %}
+        </td>
+        <td><small class="text-muted">{{ e.notiz or '' }}</small></td>
+        <td>
+            <div class="d-flex gap-1">
+                {% if e.ht_id %}
+                <form method="post"
+                      action="{{ url_for('ablesung_loeschen', ablesung_id=e.ht_id) }}"
+                      onsubmit="return confirm('HT-Ablesung löschen?')">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="HT löschen">
+                        <i class="bi bi-trash"></i> HT
+                    </button>
+                </form>
+                {% endif %}
+                {% if e.nt_id %}
+                <form method="post"
+                      action="{{ url_for('ablesung_loeschen', ablesung_id=e.nt_id) }}"
+                      onsubmit="return confirm('NT-Ablesung löschen?')">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="NT löschen">
+                        <i class="bi bi-trash"></i> NT
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% else %}
+
+<!-- Standard: Mobile Karten -->
+<div class="d-md-none">
+{% for e in eintraege %}
+<div class="card mb-2 shadow-sm verlauf-card-mobile">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">{{ e.ablesung.datum.strftime('%d.%m.%Y') }}</span>
+            <form method="post"
+                  action="{{ url_for('ablesung_loeschen', ablesung_id=e.ablesung.id) }}"
+                  onsubmit="return confirm('Ablesung löschen?')">
+                <button type="submit" class="btn btn-sm btn-outline-danger px-2 py-0">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </form>
+        </div>
+        <div class="d-flex gap-4 mt-1 small">
+            <div>
+                <div class="text-muted">Stand</div>
+                <span class="fw-semibold">{{ '%.3f'|format(e.ablesung.wert)|replace('.', ',') }}</span>
+                <span class="text-muted"> {{ zaehler.einheit }}</span>
+            </div>
+            <div>
+                <div class="text-muted">Verbrauch</div>
+                {% if e.verbrauch is not none %}
+                    {% if e.verbrauch >= 0 %}
+                    <span class="text-success fw-semibold">+{{ '%.3f'|format(e.verbrauch)|replace('.', ',') }}</span>
+                    {% else %}
+                    <span class="text-danger fw-semibold">{{ '%.3f'|format(e.verbrauch)|replace('.', ',') }}</span>
+                    {% endif %}
+                    <span class="text-muted"> {{ zaehler.einheit }}</span>
+                {% else %}
+                    <span class="text-muted">–</span>
+                {% endif %}
+            </div>
+        </div>
+        {% if e.ablesung.notiz %}
+        <div class="text-muted small mt-1"><i class="bi bi-chat-left-text me-1"></i>{{ e.ablesung.notiz }}</div>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+</div>
+
+<!-- Standard: Desktop Tabelle -->
+<div class="d-none d-md-block table-responsive">
+<table class="table table-hover align-middle">
+    <thead class="table-light">
+        <tr>
+            <th>Datum</th>
+            <th class="text-end">Zählerstand</th>
+            <th class="text-end">Verbrauch</th>
+            <th>Notiz</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for e in eintraege %}
+    <tr>
+        <td>{{ e.ablesung.datum.strftime('%d.%m.%Y') }}</td>
+        <td class="text-end fw-semibold">
+            {{ '%.3f'|format(e.ablesung.wert)|replace('.', ',') }}
+            <small class="text-muted">{{ zaehler.einheit }}</small>
+        </td>
+        <td class="text-end">
+            {% if e.verbrauch is not none %}
+                {% if e.verbrauch >= 0 %}
+                <span class="text-success">+{{ '%.3f'|format(e.verbrauch)|replace('.', ',') }}</span>
+                {% else %}
+                <span class="text-danger">{{ '%.3f'|format(e.verbrauch)|replace('.', ',') }}</span>
+                {% endif %}
+                <small class="text-muted">{{ zaehler.einheit }}</small>
+            {% else %}
+                <span class="text-muted">–</span>
+            {% endif %}
+        </td>
+        <td><small class="text-muted">{{ e.ablesung.notiz or '' }}</small></td>
+        <td>
+            <form method="post"
+                  action="{{ url_for('ablesung_loeschen', ablesung_id=e.ablesung.id) }}"
+                  onsubmit="return confirm('Ablesung löschen?')">
+                <button type="submit" class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% endif %}
+{% endblock %}

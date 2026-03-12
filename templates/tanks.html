@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block title %}Tanks{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="fs-4 mb-0"><i class="bi bi-fuel-pump me-2"></i>Tanks</h2>
+    <a href="{{ url_for('tank_neu') }}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-circle me-1"></i>Neuer Tank
+    </a>
+</div>
+
+{% if not tank_liste %}
+<div class="alert alert-info">
+    Noch keine Tanks vorhanden.
+    <a href="{{ url_for('tank_neu') }}">Jetzt anlegen</a>
+</div>
+{% endif %}
+
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+{% for t in tank_liste %}
+<div class="col">
+    <div class="card h-100 shadow-sm border-top border-3" style="border-color: {{ t.farbe }} !important;">
+        <div class="card-body">
+            <div class="d-flex align-items-center mb-3">
+                <i class="bi bi-fuel-pump fs-2 me-3" style="color: {{ t.farbe }}"></i>
+                <div>
+                    <h5 class="card-title mb-0">{{ t.name }}</h5>
+                    <small class="text-muted">{{ t.typ_label() }}</small>
+                </div>
+            </div>
+
+            {% set ls = t.letzter_stand() %}
+            {% if ls %}
+            <div class="mb-2">
+                <span class="fs-4 fw-bold">{{ '%.0f'|format(ls.fuellstand_liter) }}</span>
+                <span class="text-muted ms-1">L</span>
+                <span class="text-muted ms-3 small">bei {{ ls.fuellstand_cm|int }} cm</span>
+            </div>
+
+            {% set pct = t.fuellstand_prozent() %}
+            {% if pct is not none %}
+            <div class="mb-2">
+                {% if pct > 50 %}{% set bar_cls = 'bg-success' %}
+                {% elif pct > 25 %}{% set bar_cls = 'bg-warning' %}
+                {% else %}{% set bar_cls = 'bg-danger' %}{% endif %}
+                <div class="progress mb-1" style="height: 14px; border-radius: 6px;">
+                    <div class="progress-bar {{ bar_cls }}" role="progressbar"
+                         style="width: {{ pct }}%">
+                    </div>
+                </div>
+                <small class="text-muted">
+                    {{ pct }}%
+                    <span class="ms-2">von {{ '%.0f'|format(t.kapazitaet_liter) }} L</span>
+                </small>
+            </div>
+            {% endif %}
+
+            <div class="text-muted small mb-2">
+                <i class="bi bi-calendar3 me-1"></i>{{ ls.datum.strftime('%d.%m.%Y') }}
+            </div>
+            {% else %}
+            <div class="text-muted fst-italic mb-3">Noch keine Ablesungen</div>
+            {% endif %}
+
+            {% if t.liter_pro_cm %}
+            <div class="text-muted small">
+                <i class="bi bi-rulers me-1"></i>{{ '%.2f'|format(t.liter_pro_cm) }} L/cm
+                {% if t.betrst_zaehler %}
+                <span class="ms-2"><i class="bi bi-clock me-1"></i>{{ t.betrst_zaehler.name }}</span>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        <div class="card-footer bg-transparent border-0 pb-3">
+            <div class="d-flex gap-2">
+                <a href="{{ url_for('tank_eintragen', tank_id=t.id) }}"
+                   class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus-circle me-1"></i>Eintragen
+                </a>
+                <a href="{{ url_for('tank_verlauf', tank_id=t.id) }}"
+                   class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-list-ul me-1"></i>Verlauf
+                </a>
+                <a href="{{ url_for('tank_bearbeiten', tank_id=t.id) }}"
+                   class="btn btn-sm btn-outline-secondary ms-auto">
+                    <i class="bi bi-gear"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endfor %}
+</div>
+{% endblock %}

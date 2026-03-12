@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% block title %}Diagramme – {{ zaehler.name }}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+        <li class="breadcrumb-item active">{{ zaehler.name }}</li>
+    </ol>
+</nav>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="fs-5 mb-0">
+        <i class="bi {{ zaehler.icon }} me-2" style="color: {{ zaehler.farbe }}"></i>
+        {{ zaehler.name }}
+    </h4>
+    <a href="{{ url_for('eingabe', zaehler_id=zaehler.id) }}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-circle me-1"></i>Eintragen
+    </a>
+</div>
+
+<!-- Perioden-Tabs -->
+<ul class="nav nav-tabs mb-4" id="periodeTabs">
+    <li class="nav-item">
+        <button class="nav-link active" data-periode="taeglich">
+            <span class="periode-tab-label-long">Täglich (30 Tage)</span>
+            <span class="periode-tab-label-short">30 Tage</span>
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-periode="woechentlich">
+            <span class="periode-tab-label-long">Wöchentlich (12 Wochen)</span>
+            <span class="periode-tab-label-short">12 Wochen</span>
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-periode="monatlich">
+            <span class="periode-tab-label-long">Monatlich (24 Monate)</span>
+            <span class="periode-tab-label-short">24 Monate</span>
+        </button>
+    </li>
+</ul>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <div id="chart-loading" class="text-center py-5 text-muted">
+            <div class="spinner-border spinner-border-sm me-2"></div>Lade Daten...
+        </div>
+        <canvas id="verbrauchChart" style="display:none; max-height: 400px;"></canvas>
+        <div id="chart-empty" class="text-center py-5 text-muted" style="display:none;">
+            <i class="bi bi-bar-chart fs-1 d-block mb-2"></i>
+            Keine Daten für diesen Zeitraum vorhanden.
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+const zaehlerID = {{ zaehler.id }};
+let chart = null;
+
+function ladeDaten(periode) {
+    document.getElementById('chart-loading').style.display = '';
+    document.getElementById('verbrauchChart').style.display = 'none';
+    document.getElementById('chart-empty').style.display = 'none';
+
+    fetch(`/api/zaehler/${zaehlerID}/chart-data?periode=${periode}`)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('chart-loading').style.display = 'none';
+
+            const hatDaten = data.werte.some(v => v > 0);
+            if (!hatDaten) {
+                document.getElementById('chart-empty').style.display = '';
+                return;
+            }
+
+            const canvas = document.getElementById('verbrauchChart');
+            canvas.style.display = '';
+
+            if (chart) chart.destroy();
+
+            chart = new Chart(canvas, {
+                type: 'bar',
+                data: {
+                    labels: data.labels,
+                    datasets: [{
+                        label: `Verbrauch (${data.einheit})`,
+                        data: data.werte,
+                        backgroundColor: data.farbe + 'cc',
+                        borderColor: data.farbe,
+                        borderWidth: 1,
+                        borderRadius: 3,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => ` ${ctx.parsed.y.toFixed(3).replace('.', ',')} ${data.einheit}`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: data.einheit }
+                        }
+                    }
+                }
+            });
+        });
+}
+
+// Tab-Logik
+document.querySelectorAll('#periodeTabs .nav-link').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('#periodeTabs .nav-link').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        ladeDaten(btn.dataset.periode);
+    });
+});
+
+// Initial: täglich laden
+ladeDaten('taeglich');
+</script>
+{% endblock %}

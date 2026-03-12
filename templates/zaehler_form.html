@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% block title %}{{ titel }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+<div class="col-md-6 col-lg-5">
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('einstellungen') }}">Einstellungen</a></li>
+        <li class="breadcrumb-item active">{{ titel }}</li>
+    </ol>
+</nav>
+
+<div class="card shadow-sm">
+    <div class="card-header"><strong>{{ titel }}</strong></div>
+    <div class="card-body">
+        <form method="post">
+            <div class="mb-3">
+                <label for="name" class="form-label fw-semibold">Name</label>
+                <input type="text" class="form-control" id="name" name="name"
+                       required maxlength="100"
+                       value="{{ zaehler.name if zaehler else '' }}"
+                       placeholder="z.B. Kaltwasser Keller">
+            </div>
+            <div class="mb-3">
+                <label for="einheit" class="form-label fw-semibold">Einheit</label>
+                <input type="text" class="form-control" id="einheit" name="einheit"
+                       required maxlength="20"
+                       value="{{ zaehler.einheit if zaehler else 'kWh' }}"
+                       placeholder="m³, kWh, h, …">
+            </div>
+            <div class="mb-3">
+                <label for="farbe" class="form-label fw-semibold">Farbe</label>
+                <div class="input-group">
+                    <input type="color" class="form-control form-control-color"
+                           id="farbe" name="farbe"
+                           value="{{ zaehler.farbe if zaehler else '#0d6efd' }}">
+                    <input type="text" class="form-control" id="farbe_text"
+                           value="{{ zaehler.farbe if zaehler else '#0d6efd' }}"
+                           readonly>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="icon" class="form-label fw-semibold">
+                    Bootstrap-Icon
+                    <a href="https://icons.getbootstrap.com/" target="_blank" class="ms-1 small">
+                        <i class="bi bi-box-arrow-up-right"></i>
+                    </a>
+                </label>
+                <div class="input-group">
+                    <span class="input-group-text">
+                        <i class="bi {{ zaehler.icon if zaehler else 'bi-speedometer2' }}" id="icon-el"></i>
+                    </span>
+                    <input type="text" class="form-control" id="icon" name="icon"
+                           required maxlength="50"
+                           value="{{ zaehler.icon if zaehler else 'bi-speedometer2' }}"
+                           placeholder="bi-droplet">
+                </div>
+            </div>
+
+            <hr class="my-3">
+            <p class="text-muted small mb-2">Optionen</p>
+
+            <div class="mb-3 form-check">
+                <input type="checkbox" class="form-check-input" id="aktiv" name="aktiv"
+                       {% if not zaehler or zaehler.aktiv %}checked{% endif %}>
+                <label class="form-check-label" for="aktiv">Im Dashboard anzeigen</label>
+            </div>
+            <div class="mb-4 form-check">
+                <input type="checkbox" class="form-check-input" id="hat_tarife" name="hat_tarife"
+                       {% if zaehler and zaehler.hat_tarife %}checked{% endif %}>
+                <label class="form-check-label" for="hat_tarife">
+                    Zwei-Tarif-Zähler (HT / NT)
+                </label>
+                <div class="form-text">
+                    Für Stromzähler mit Haupt- und Nebentarif (Tag-/Nachtstrom).
+                    Pro Ablesung werden HT und NT separat erfasst.
+                </div>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-circle me-1"></i>Speichern
+                </button>
+                <a href="{{ url_for('einstellungen') }}" class="btn btn-outline-secondary">Abbrechen</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('farbe').addEventListener('input', function() {
+    document.getElementById('farbe_text').value = this.value;
+});
+document.getElementById('icon').addEventListener('input', function() {
+    document.getElementById('icon-el').className = 'bi ' + this.value.trim();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,268 @@
+{% extends 'base.html' %}
+{% block title %}{{ titel }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+<div class="col-12 col-md-7 col-lg-6">
+
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="{{ url_for('tanks') }}">Tanks</a></li>
+        <li class="breadcrumb-item active">{{ titel }}</li>
+    </ol>
+</nav>
+
+<div class="card shadow-sm">
+    <div class="card-header fw-semibold">
+        <i class="bi bi-fuel-pump me-2"></i>{{ titel }}
+    </div>
+    <div class="card-body">
+    <form method="post" id="tankForm">
+
+        <!-- Name + Farbe -->
+        <div class="row g-3 mb-3">
+            <div class="col-8">
+                <label class="form-label fw-semibold">Name</label>
+                <input type="text" class="form-control" name="name" required
+                       value="{{ tank.name if tank else '' }}"
+                       placeholder="z.B. Heizöltank">
+            </div>
+            <div class="col-4">
+                <label class="form-label fw-semibold">Farbe</label>
+                <input type="color" class="form-control form-control-color w-100"
+                       name="farbe" value="{{ tank.farbe if tank else '#6f42c1' }}">
+            </div>
+        </div>
+
+        <!-- Typ -->
+        <div class="mb-4">
+            <label class="form-label fw-semibold">Tankform</label>
+            <div class="d-flex gap-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="typ" id="typ_zylindrisch"
+                           value="zylindrisch"
+                           onchange="toggleFelder()"
+                           {{ 'checked' if not tank or tank.typ == 'zylindrisch' }}>
+                    <label class="form-check-label" for="typ_zylindrisch">
+                        <i class="bi bi-circle me-1"></i>Zylindrisch
+                    </label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="typ" id="typ_eckig"
+                           value="eckig"
+                           onchange="toggleFelder()"
+                           {{ 'checked' if tank and tank.typ == 'eckig' }}>
+                    <label class="form-check-label" for="typ_eckig">
+                        <i class="bi bi-square me-1"></i>Eckig / Quader
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Abmessungen -->
+        <div class="card bg-light border-0 mb-3 p-3">
+            <div class="fw-semibold small text-muted mb-2 text-uppercase">
+                Abmessungen (mm) – für automatische Berechnung
+            </div>
+
+            <!-- Zylindrisch -->
+            <div id="felder_zylindrisch">
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small">Durchmesser (mm)</label>
+                        <input type="number" class="form-control" name="durchmesser_mm"
+                               id="durchmesser_mm" step="1" min="1"
+                               value="{{ tank.durchmesser_mm|int if tank and tank.durchmesser_mm else '' }}"
+                               placeholder="z.B. 1600"
+                               oninput="berechne()">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">Höhe (mm)</label>
+                        <input type="number" class="form-control" name="hoehe_mm"
+                               id="hoehe_mm" step="1" min="1"
+                               value="{{ tank.hoehe_mm|int if tank and tank.hoehe_mm else '' }}"
+                               placeholder="z.B. 1500"
+                               oninput="berechne()">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Eckig -->
+            <div id="felder_eckig" style="display:none;">
+                <div class="row g-2">
+                    <div class="col-4">
+                        <label class="form-label small">Länge (mm)</label>
+                        <input type="number" class="form-control" name="laenge_mm"
+                               id="laenge_mm" step="1" min="1"
+                               value="{{ tank.laenge_mm|int if tank and tank.laenge_mm else '' }}"
+                               placeholder="z.B. 2000"
+                               oninput="berechne()">
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small">Breite (mm)</label>
+                        <input type="number" class="form-control" name="breite_mm"
+                               id="breite_mm" step="1" min="1"
+                               value="{{ tank.breite_mm|int if tank and tank.breite_mm else '' }}"
+                               placeholder="z.B. 1000"
+                               oninput="berechne()">
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small">Höhe (mm)</label>
+                        <input type="number" class="form-control" name="hoehe_mm_eckig"
+                               id="hoehe_mm_eckig" step="1" min="1"
+                               value="{{ tank.hoehe_mm|int if tank and tank.hoehe_mm else '' }}"
+                               placeholder="z.B. 1500"
+                               oninput="berechne()">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Berechnungsvorschau -->
+            <div id="berechnung_info" class="mt-2 text-muted small" style="display:none;">
+                <i class="bi bi-calculator me-1"></i>
+                Berechnet: <strong id="lpc_info">–</strong>
+                &nbsp;|&nbsp; Kapazität: <strong id="kap_info">–</strong>
+            </div>
+        </div>
+
+        <!-- Liter/cm und Kapazität -->
+        <div class="row g-3 mb-3">
+            <div class="col-6">
+                <label class="form-label fw-semibold">
+                    Liter pro cm Füllhöhe
+                    <span class="text-danger">*</span>
+                </label>
+                <div class="input-group">
+                    <input type="text" class="form-control" name="liter_pro_cm"
+                           id="liter_pro_cm" required inputmode="decimal"
+                           value="{{ '%.3f'|format(tank.liter_pro_cm)|replace('.', ',') if tank else '' }}"
+                           placeholder="z.B. 20,000">
+                    <span class="input-group-text">L/cm</span>
+                </div>
+                <div class="form-text">Wird aus Abmessungen berechnet oder manuell eingeben.</div>
+            </div>
+            <div class="col-6">
+                <label class="form-label fw-semibold">Kapazität (optional)</label>
+                <div class="input-group">
+                    <input type="text" class="form-control" name="kapazitaet_liter"
+                           id="kapazitaet_liter" inputmode="decimal"
+                           value="{{ tank.kapazitaet_liter|int if tank and tank.kapazitaet_liter else '' }}"
+                           placeholder="z.B. 3000">
+                    <span class="input-group-text">L</span>
+                </div>
+                <div class="form-text">Für Füllstand-% Anzeige.</div>
+            </div>
+        </div>
+
+        <!-- Betriebsstunden-Kopplung -->
+        <div class="mb-3">
+            <label class="form-label fw-semibold">
+                <i class="bi bi-clock me-1"></i>Betriebsstunden-Zähler koppeln
+                <small class="text-muted">(optional)</small>
+            </label>
+            <select class="form-select" name="betrst_zaehler_id">
+                <option value="">– Keine Kopplung –</option>
+                {% for z in zaehler_liste %}
+                <option value="{{ z.id }}"
+                    {{ 'selected' if tank and tank.betrst_zaehler_id == z.id }}>
+                    {{ z.name }} ({{ z.einheit }})
+                </option>
+                {% endfor %}
+            </select>
+            <div class="form-text">
+                Wird beim Eintragen abgefragt → berechnet automatisch Liter/Stunde.
+            </div>
+        </div>
+
+        <!-- Aktiv -->
+        <div class="mb-4">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" name="aktiv" id="aktiv"
+                       {{ 'checked' if not tank or tank.aktiv }}>
+                <label class="form-check-label" for="aktiv">Aktiv (auf Tank-Seite anzeigen)</label>
+            </div>
+        </div>
+
+        <div class="d-grid d-sm-flex gap-2">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-circle me-1"></i>Speichern
+            </button>
+            <a href="{{ url_for('tanks') }}" class="btn btn-outline-secondary">Abbrechen</a>
+            {% if tank %}
+            <form method="post" action="{{ url_for('tank_loeschen', tank_id=tank.id) }}"
+                  class="ms-sm-auto"
+                  onsubmit="return confirm('Tank und alle Ablesungen löschen?')">
+                <button type="submit" class="btn btn-outline-danger w-100">
+                    <i class="bi bi-trash me-1"></i>Tank löschen
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </form>
+    </div>
+</div>
+
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function berechne() {
+    const typ = document.querySelector('input[name="typ"]:checked').value;
+    let lpc = null;
+    let h_mm = 0;
+
+    if (typ === 'zylindrisch') {
+        const d = parseFloat(document.getElementById('durchmesser_mm').value) || 0;
+        h_mm = parseFloat(document.getElementById('hoehe_mm').value) || 0;
+        if (d > 0) {
+            const r_cm = d / 20.0;
+            lpc = Math.PI * r_cm * r_cm / 1000.0;
+        }
+    } else {
+        const l = parseFloat(document.getElementById('laenge_mm').value) || 0;
+        const b = parseFloat(document.getElementById('breite_mm').value) || 0;
+        h_mm = parseFloat(document.getElementById('hoehe_mm_eckig').value) || 0;
+        if (l > 0 && b > 0) {
+            lpc = (l / 10.0) * (b / 10.0) / 1000.0;
+        }
+    }
+
+    const info = document.getElementById('berechnung_info');
+    if (lpc !== null) {
+        // Liter/cm ins Feld schreiben (Komma als Trennzeichen)
+        document.getElementById('liter_pro_cm').value = lpc.toFixed(3).replace('.', ',');
+        const kap = h_mm > 0 ? lpc * (h_mm / 10.0) : null;
+        if (kap !== null) {
+            document.getElementById('kapazitaet_liter').value = Math.round(kap);
+            document.getElementById('kap_info').textContent = Math.round(kap) + ' L';
+        }
+        document.getElementById('lpc_info').textContent = lpc.toFixed(3) + ' L/cm';
+        info.style.display = '';
+    }
+}
+
+function toggleFelder() {
+    const typ = document.querySelector('input[name="typ"]:checked').value;
+    const zyl = document.getElementById('felder_zylindrisch');
+    const eck = document.getElementById('felder_eckig');
+    zyl.style.display = typ === 'zylindrisch' ? '' : 'none';
+    eck.style.display = typ === 'eckig' ? '' : 'none';
+    // Höhenfeld synchronisieren
+    if (typ === 'eckig') {
+        const h = document.getElementById('hoehe_mm').value;
+        if (h) document.getElementById('hoehe_mm_eckig').value = h;
+    }
+    berechne();
+}
+
+// Init
+window.addEventListener('DOMContentLoaded', () => {
+    toggleFelder();
+    // Wenn bearbeiten: Info anzeigen falls Wert vorhanden
+    const lpc = document.getElementById('liter_pro_cm').value;
+    if (lpc) document.getElementById('berechnung_info').style.display = '';
+});
+</script>
+{% endblock %}
