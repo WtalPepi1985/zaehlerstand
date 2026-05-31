@@ -174,6 +174,67 @@
             </div>
         </div>
 
+        <!-- API / Sensor-Anbindung -->
+        <div class="card bg-light border-0 mb-3 p-3">
+            <div class="fw-semibold small text-muted mb-2 text-uppercase">
+                <i class="bi bi-plug me-1"></i>API / Sensor-Anbindung (optional)
+            </div>
+            <div class="row g-3">
+                <div class="col-12 col-sm-4">
+                    <label class="form-label small fw-semibold">Sensor-Modus</label>
+                    <select class="form-select form-select-sm" name="sensor_modus">
+                        <option value="fuellstand"
+                            {{ 'selected' if not tank or not tank.sensor_modus or tank.sensor_modus == 'fuellstand' }}>
+                            Füllstand direkt
+                        </option>
+                        <option value="abstand"
+                            {{ 'selected' if tank and tank.sensor_modus == 'abstand' }}>
+                            Abstand von oben
+                        </option>
+                    </select>
+                    <div class="form-text">
+                        <em>Abstand:</em> Ultraschall-Sensor von oben → braucht Tankhöhe
+                    </div>
+                </div>
+                <div class="col-6 col-sm-4">
+                    <label class="form-label small fw-semibold">Sensor-Einheit</label>
+                    <input type="text" class="form-control form-control-sm" name="sensor_einheit"
+                           value="{{ tank.sensor_einheit if tank and tank.sensor_einheit else '' }}"
+                           placeholder="z.B. mm">
+                    <div class="form-text">Nur als Label</div>
+                </div>
+                <div class="col-6 col-sm-4">
+                    <label class="form-label small fw-semibold">Umrechnungsfaktor</label>
+                    <input type="text" class="form-control form-control-sm" name="umrechnungsfaktor"
+                           inputmode="decimal"
+                           value="{{ '%.4f'|format(tank.umrechnungsfaktor)|replace('.', ',') if tank and tank.umrechnungsfaktor is not none else '0,1000' }}"
+                           placeholder="0,1">
+                    <div class="form-text">
+                        Füllstand: Wert × Faktor = cm<br>
+                        Abstand: Tankhöhe/10 − Wert × Faktor = cm<br>
+                        mm-Sensor: 0,1 &nbsp;|&nbsp; m-Sensor: 100
+                    </div>
+                </div>
+            </div>
+            {% if tank %}
+            <div class="mt-3 p-2 bg-white rounded border small font-monospace text-break">
+                <div class="text-muted mb-1">API-Endpunkt:</div>
+                <strong>POST</strong> http://10.10.4.50:5000/api/tanks/{{ tank.id }}/eintragen<br>
+                <span class="text-muted">Body: </span>
+                {% if tank.sensor_modus == 'abstand' %}{"wert": &lt;Abstand_{{ tank.sensor_einheit or 'mm' }}&gt;}
+                {% else %}{"wert": &lt;Füllstand_{{ tank.sensor_einheit or 'cm' }}&gt;}{% endif %}
+                <br><br>
+                <div class="text-muted mb-1">HA rest_command Beispiel:</div>
+                <span class="text-primary">rest_command:</span><br>
+                &nbsp;&nbsp;{{ tank.name | lower | replace(' ', '_') | replace('ö', 'oe') | replace('ü', 'ue') | replace('ä', 'ae') }}_eintragen:<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;url: "http://10.10.4.50:5000/api/tanks/{{ tank.id }}/eintragen"<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;method: post<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;content_type: application/json<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;payload: '{"wert": {{ '{{' }} states("sensor.DEIN_SENSOR") {{ '}}' }}}'
+            </div>
+            {% endif %}
+        </div>
+
         <!-- Aktiv -->
         <div class="mb-4">
             <div class="form-check form-switch">

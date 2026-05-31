@@ -51,6 +51,10 @@
                    class="btn btn-sm btn-outline-primary">
                     <i class="bi bi-pencil"></i>
                 </a>
+                <a href="http://10.10.4.50:5000/api/zaehler/{{ z.id }}" target="_blank"
+                   class="btn btn-sm btn-outline-info" title="API: aktueller Stand als JSON">
+                    <i class="bi bi-braces"></i>
+                </a>
                 <form method="post"
                       action="{{ url_for('zaehler_loeschen', zaehler_id=z.id) }}"
                       onsubmit="return confirm('Zähler und alle Ablesungen löschen?')">

@@ -21,6 +21,9 @@ class Zaehler(Base):
     icon = Column(String(50), nullable=False, default='bi-speedometer2')
     aktiv = Column(Boolean, nullable=False, default=True)
     hat_tarife = Column(Boolean, nullable=False, default=False, server_default='0')
+    ha_entity = Column(String(150), nullable=True)
+    ha_entity_ht = Column(String(150), nullable=True)
+    ha_entity_nt = Column(String(150), nullable=True)
     erstellt = Column(DateTime, server_default=func.now())
 
     ablesungen = relationship('Ablesung', back_populates='zaehler',
@@ -98,6 +101,12 @@ class Tank(Base):
 
     # Kopplung mit Betriebsstunden-Zähler
     betrst_zaehler_id = Column(Integer, ForeignKey('zaehler.id'), nullable=True)
+
+    # API / Sensor-Anbindung
+    sensor_einheit = Column(String(20), nullable=True)
+    sensor_modus = Column(String(20), nullable=True, default='fuellstand')  # 'fuellstand' / 'abstand'
+    umrechnungsfaktor = Column(Float, nullable=True, default=0.1)
+    ha_entity = Column(String(150), nullable=True)
 
     aktiv = Column(Boolean, nullable=False, default=True)
     erstellt = Column(DateTime, server_default=func.now())

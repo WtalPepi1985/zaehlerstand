@@ -1,6 +1,11 @@
 from collections import defaultdict, OrderedDict
 from datetime import date, timedelta
 from calendar import monthrange
+import json
+import os
+import ssl
+import urllib.request as urlreq
+import urllib.error
 
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, abort
 from sqlalchemy import create_engine, desc, text, inspect as sa_inspect
@@ -8,6 +13,36 @@ from sqlalchemy.orm import sessionmaker, scoped_session
 
 from config import Config
 from models import Base, Zaehler, Ablesung, Tank, TankAblesung
+
+HA_CONFIG_PATH = os.path.join(os.path.dirname(__file__), 'ha_config.json')
+
+def load_ha_config():
+    try:
+        with open(HA_CONFIG_PATH) as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {'ha_url': 'http://10.10.4.21:8123', 'ha_token': ''}
+
+def save_ha_config(cfg):
+    with open(HA_CONFIG_PATH, 'w') as f:
+        json.dump(cfg, f, indent=2)
+
+def fetch_ha_state(ha_url, ha_token, entity_id):
+    url = f"{ha_url.rstrip('/')}/api/states/{entity_id}"
+    req = urlreq.Request(url, headers={
+        'Authorization': f'Bearer {ha_token}',
+        'Content-Type': 'application/json',
+    })
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    with urlreq.urlopen(req, timeout=5, context=ctx) as resp:
+        data = json.loads(resp.read())
+    state = data.get('state', '')
+    if state in ('unavailable', 'unknown', ''):
+        raise ValueError(f'Entity {entity_id}: state="{state}"')
+    unit = data.get('attributes', {}).get('unit_of_measurement', '')
+    return float(state), unit
 
 
 def create_app():
@@ -27,6 +62,21 @@ def create_app():
         if 'tarif' not in ablesung_cols:
             conn.execute(text('ALTER TABLE ablesung ADD COLUMN tarif VARCHAR(5)'))
             conn.commit()
+        tank_cols = [c['name'] for c in sa_inspect(engine).get_columns('tanks')]
+        for col, definition in [
+            ('sensor_einheit', 'VARCHAR(20)'),
+            ('sensor_modus', "VARCHAR(20) DEFAULT 'fuellstand'"),
+            ('umrechnungsfaktor', 'REAL DEFAULT 0.1'),
+            ('ha_entity', 'VARCHAR(150)'),
+        ]:
+            if col not in tank_cols:
+                conn.execute(text(f'ALTER TABLE tanks ADD COLUMN {col} {definition}'))
+                conn.commit()
+        zaehler_cols2 = [c['name'] for c in sa_inspect(engine).get_columns('zaehler')]
+        for col in ('ha_entity', 'ha_entity_ht', 'ha_entity_nt'):
+            if col not in zaehler_cols2:
+                conn.execute(text(f'ALTER TABLE zaehler ADD COLUMN {col} VARCHAR(150)'))
+                conn.commit()
 
     Session = scoped_session(sessionmaker(bind=engine))
 
@@ -293,6 +343,9 @@ def create_app():
                 icon=request.form['icon'].strip(),
                 aktiv='aktiv' in request.form,
                 hat_tarife='hat_tarife' in request.form,
+                ha_entity=request.form.get('ha_entity', '').strip() or None,
+                ha_entity_ht=request.form.get('ha_entity_ht', '').strip() or None,
+                ha_entity_nt=request.form.get('ha_entity_nt', '').strip() or None,
             )
             db.add(z)
             db.commit()
@@ -313,6 +366,9 @@ def create_app():
             z.icon = request.form['icon'].strip()
             z.aktiv = 'aktiv' in request.form
             z.hat_tarife = 'hat_tarife' in request.form
+            z.ha_entity = request.form.get('ha_entity', '').strip() or None
+            z.ha_entity_ht = request.form.get('ha_entity_ht', '').strip() or None
+            z.ha_entity_nt = request.form.get('ha_entity_nt', '').strip() or None
             db.commit()
             flash(f'Zähler "{z.name}" gespeichert.', 'success')
             return redirect(url_for('einstellungen'))
@@ -381,6 +437,12 @@ def create_app():
             bh_id = request.form.get('betrst_zaehler_id', '')
             t.betrst_zaehler_id = int(bh_id) if bh_id else None
 
+            t.sensor_einheit = request.form.get('sensor_einheit', '').strip() or None
+            t.sensor_modus = request.form.get('sensor_modus', 'fuellstand')
+            fak_str = request.form.get('umrechnungsfaktor', '').replace(',', '.')
+            t.umrechnungsfaktor = float(fak_str) if fak_str else 1.0
+            t.ha_entity = request.form.get('ha_entity', '').strip() or None
+
             db.add(t)
             db.commit()
             flash(f'Tank "{t.name}" angelegt.', 'success')
@@ -422,6 +484,12 @@ def create_app():
 
             bh_id = request.form.get('betrst_zaehler_id', '')
             t.betrst_zaehler_id = int(bh_id) if bh_id else None
+
+            t.sensor_einheit = request.form.get('sensor_einheit', '').strip() or None
+            t.sensor_modus = request.form.get('sensor_modus', 'fuellstand')
+            fak_str = request.form.get('umrechnungsfaktor', '').replace(',', '.')
+            t.umrechnungsfaktor = float(fak_str) if fak_str else 1.0
+            t.ha_entity = request.form.get('ha_entity', '').strip() or None
 
             db.commit()
             flash(f'Tank "{t.name}" gespeichert.', 'success')
@@ -536,6 +604,288 @@ def create_app():
             flash('Ablesung gelöscht.', 'warning')
             return redirect(url_for('tank_verlauf', tank_id=tank_id))
         abort(404)
+
+    # ════════════════════════════════════════
+    # REST-API (für Home Assistant u.a.)
+    # ════════════════════════════════════════
+
+    def _tank_to_dict(t):
+        ls = t.letzter_stand()
+        return {
+            'id': t.id,
+            'name': t.name,
+            'typ': t.typ,
+            'kapazitaet_liter': t.kapazitaet_liter,
+            'liter_pro_cm': t.liter_pro_cm,
+            'sensor_einheit': t.sensor_einheit,
+            'sensor_modus': t.sensor_modus,
+            'umrechnungsfaktor': t.umrechnungsfaktor,
+            'fuellstand_prozent': t.fuellstand_prozent(),
+            'letzter_stand': {
+                'datum': ls.datum.isoformat(),
+                'fuellstand_cm': ls.fuellstand_cm,
+                'fuellstand_liter': ls.fuellstand_liter,
+            } if ls else None,
+        }
+
+    def _zaehler_to_dict(z):
+        ls = z.letzter_stand()
+        stand = None
+        if ls:
+            if z.hat_tarife:
+                stand = {'datum': ls.datum.isoformat(), 'wert': ls.wert, 'ht': ls.ht, 'nt': ls.nt}
+            else:
+                stand = {'datum': ls.datum.isoformat(), 'wert': ls.wert}
+        return {
+            'id': z.id,
+            'name': z.name,
+            'einheit': z.einheit,
+            'hat_tarife': z.hat_tarife,
+            'letzter_stand': stand,
+        }
+
+    @app.route('/api/tanks')
+    def api_tanks():
+        db = get_db()
+        return jsonify([_tank_to_dict(t) for t in db.query(Tank).filter_by(aktiv=True).order_by(Tank.id)])
+
+    @app.route('/api/tanks/<int:tank_id>')
+    def api_tank(tank_id):
+        db = get_db()
+        t = db.get(Tank, tank_id)
+        if not t:
+            return jsonify({'error': 'nicht gefunden'}), 404
+        return jsonify(_tank_to_dict(t))
+
+    @app.route('/api/tanks/<int:tank_id>/eintragen', methods=['POST'])
+    def api_tank_eintragen(tank_id):
+        db = get_db()
+        tank = db.get(Tank, tank_id)
+        if not tank:
+            return jsonify({'error': 'nicht gefunden'}), 404
+
+        data = request.get_json(silent=True) or {}
+        try:
+            wert = float(data['wert'])
+        except (KeyError, ValueError, TypeError):
+            return jsonify({'error': 'wert fehlt oder ungültig'}), 400
+
+        faktor = tank.umrechnungsfaktor if tank.umrechnungsfaktor is not None else 1.0
+        modus = tank.sensor_modus or 'fuellstand'
+
+        if modus == 'abstand':
+            if not tank.hoehe_mm:
+                return jsonify({'error': 'Tank hat keine hoehe_mm – Abstandsmodus nicht möglich'}), 400
+            fuellstand_cm = round(tank.hoehe_mm / 10.0 - wert * faktor, 2)
+        else:
+            fuellstand_cm = round(wert * faktor, 2)
+
+        if fuellstand_cm < 0:
+            return jsonify({'error': f'Berechneter Füllstand negativ ({fuellstand_cm} cm)'}), 400
+
+        datum_str = data.get('datum', '')
+        try:
+            datum = date.fromisoformat(datum_str) if datum_str else date.today()
+        except ValueError:
+            datum = date.today()
+
+        notiz = data.get('notiz') or None
+        betriebsstunden = data.get('betriebsstunden')
+        if betriebsstunden is not None:
+            try:
+                betriebsstunden = float(betriebsstunden)
+            except (ValueError, TypeError):
+                betriebsstunden = None
+
+        fuellstand_liter = round(fuellstand_cm * tank.liter_pro_cm, 1)
+        db.add(TankAblesung(
+            tank_id=tank_id,
+            fuellstand_cm=fuellstand_cm,
+            fuellstand_liter=fuellstand_liter,
+            betriebsstunden=betriebsstunden,
+            datum=datum,
+            notiz=notiz,
+        ))
+        db.commit()
+        return jsonify({
+            'ok': True,
+            'fuellstand_cm': fuellstand_cm,
+            'fuellstand_liter': fuellstand_liter,
+            'datum': datum.isoformat(),
+        })
+
+    @app.route('/api/zaehler')
+    def api_zaehler_liste():
+        db = get_db()
+        return jsonify([_zaehler_to_dict(z) for z in db.query(Zaehler).filter_by(aktiv=True).order_by(Zaehler.id)])
+
+    @app.route('/api/zaehler/<int:zaehler_id>')
+    def api_zaehler(zaehler_id):
+        db = get_db()
+        z = db.get(Zaehler, zaehler_id)
+        if not z:
+            return jsonify({'error': 'nicht gefunden'}), 404
+        return jsonify(_zaehler_to_dict(z))
+
+    # ════════════════════════════════════════
+    # HA-INTEGRATION
+    # ════════════════════════════════════════
+
+    @app.route('/ha-integration', methods=['GET', 'POST'])
+    def ha_integration():
+        db = get_db()
+        cfg = load_ha_config()
+
+        if request.method == 'POST':
+            action = request.form.get('action')
+            if action == 'save_global':
+                cfg['ha_url'] = request.form.get('ha_url', '').strip().rstrip('/')
+                cfg['ha_token'] = request.form.get('ha_token', '').strip()
+                save_ha_config(cfg)
+                flash('HA-Verbindung gespeichert.', 'success')
+            elif action == 'save_tank':
+                tank_id = int(request.form['tank_id'])
+                t = db.get(Tank, tank_id)
+                if t:
+                    t.ha_entity = request.form.get('ha_entity', '').strip() or None
+                    db.commit()
+                    flash(f'HA-Entity für "{t.name}" gespeichert.', 'success')
+            elif action == 'save_zaehler':
+                z_id = int(request.form['zaehler_id'])
+                z = db.get(Zaehler, z_id)
+                if z:
+                    z.ha_entity = request.form.get('ha_entity', '').strip() or None
+                    z.ha_entity_ht = request.form.get('ha_entity_ht', '').strip() or None
+                    z.ha_entity_nt = request.form.get('ha_entity_nt', '').strip() or None
+                    db.commit()
+                    flash(f'HA-Entity für "{z.name}" gespeichert.', 'success')
+            return redirect(url_for('ha_integration'))
+
+        tanks = db.query(Tank).order_by(Tank.id).all()
+        zaehler_liste = db.query(Zaehler).order_by(Zaehler.id).all()
+        return render_template('ha_integration.html', cfg=cfg, tanks=tanks,
+                               zaehler_liste=zaehler_liste)
+
+    @app.route('/tanks/<int:tank_id>/ha-abrufen', methods=['POST'])
+    def tank_ha_abrufen(tank_id):
+        db = get_db()
+        tank = db.get(Tank, tank_id)
+        if not tank or not tank.ha_entity:
+            return jsonify({'error': 'Kein HA-Entity konfiguriert'}), 400
+
+        cfg = load_ha_config()
+        if not cfg.get('ha_url') or not cfg.get('ha_token'):
+            return jsonify({'error': 'HA-Verbindung nicht konfiguriert'}), 400
+
+        try:
+            roh_wert, ha_unit = fetch_ha_state(cfg['ha_url'], cfg['ha_token'], tank.ha_entity)
+        except urllib.error.HTTPError as e:
+            return jsonify({'error': f'HA HTTP {e.code}: {e.reason}'}), 502
+        except Exception as e:
+            return jsonify({'error': str(e)}), 502
+
+        faktor = tank.umrechnungsfaktor if tank.umrechnungsfaktor is not None else 1.0
+        modus = tank.sensor_modus or 'fuellstand'
+        if modus == 'abstand':
+            if not tank.hoehe_mm:
+                return jsonify({'error': 'Tank hat keine Höhe – Abstandsmodus nicht möglich'}), 400
+            fuellstand_cm = round(tank.hoehe_mm / 10.0 - roh_wert * faktor, 2)
+        else:
+            fuellstand_cm = round(roh_wert * faktor, 2)
+
+        if fuellstand_cm < 0:
+            return jsonify({'error': f'Füllstand negativ ({fuellstand_cm} cm) – Konfiguration prüfen'}), 400
+
+        if request.form.get('nur_test') == '1':
+            return jsonify({'ok': True, 'roh_wert': roh_wert, 'ha_unit': ha_unit,
+                            'fuellstand_cm': fuellstand_cm,
+                            'fuellstand_liter': round(fuellstand_cm * tank.liter_pro_cm, 1)})
+
+        fuellstand_liter = round(fuellstand_cm * tank.liter_pro_cm, 1)
+        db.add(TankAblesung(
+            tank_id=tank_id,
+            fuellstand_cm=fuellstand_cm,
+            fuellstand_liter=fuellstand_liter,
+            datum=date.today(),
+        ))
+        db.commit()
+        return jsonify({'ok': True, 'roh_wert': roh_wert,
+                        'fuellstand_cm': fuellstand_cm,
+                        'fuellstand_liter': fuellstand_liter})
+
+    @app.route('/zaehler/<int:zaehler_id>/ha-abrufen', methods=['POST'])
+    def zaehler_ha_abrufen(zaehler_id):
+        db = get_db()
+        z = db.get(Zaehler, zaehler_id)
+        if not z:
+            return jsonify({'error': 'Nicht gefunden'}), 404
+
+        cfg = load_ha_config()
+        if not cfg.get('ha_url') or not cfg.get('ha_token'):
+            return jsonify({'error': 'HA-Verbindung nicht konfiguriert'}), 400
+
+        nur_test = request.form.get('nur_test') == '1'
+
+        try:
+            if z.hat_tarife:
+                if not z.ha_entity_ht or not z.ha_entity_nt:
+                    return jsonify({'error': 'HT- und NT-Entity müssen beide konfiguriert sein'}), 400
+                wert_ht, unit_ht = fetch_ha_state(cfg['ha_url'], cfg['ha_token'], z.ha_entity_ht)
+                wert_nt, unit_nt = fetch_ha_state(cfg['ha_url'], cfg['ha_token'], z.ha_entity_nt)
+                if not nur_test:
+                    datum = date.today()
+                    db.add(Ablesung(zaehler_id=zaehler_id, wert=wert_ht, datum=datum, tarif='HT'))
+                    db.add(Ablesung(zaehler_id=zaehler_id, wert=wert_nt, datum=datum, tarif='NT'))
+                    db.commit()
+                return jsonify({'ok': True, 'wert_ht': wert_ht, 'wert_nt': wert_nt,
+                                'gesamt': round(wert_ht + wert_nt, 3), 'ha_unit': unit_ht})
+            else:
+                if not z.ha_entity:
+                    return jsonify({'error': 'Kein HA-Entity konfiguriert'}), 400
+                wert, ha_unit = fetch_ha_state(cfg['ha_url'], cfg['ha_token'], z.ha_entity)
+                if not nur_test:
+                    db.add(Ablesung(zaehler_id=zaehler_id, wert=wert, datum=date.today()))
+                    db.commit()
+                return jsonify({'ok': True, 'wert': wert, 'ha_unit': ha_unit})
+        except urllib.error.HTTPError as e:
+            return jsonify({'error': f'HA HTTP {e.code}: {e.reason}'}), 502
+        except Exception as e:
+            return jsonify({'error': str(e)}), 502
+
+    @app.route('/api/zaehler/<int:zaehler_id>/eintragen', methods=['POST'])
+    def api_zaehler_eintragen(zaehler_id):
+        db = get_db()
+        z = db.get(Zaehler, zaehler_id)
+        if not z:
+            return jsonify({'error': 'nicht gefunden'}), 404
+
+        data = request.get_json(silent=True) or {}
+        datum_str = data.get('datum', '')
+        try:
+            datum = date.fromisoformat(datum_str) if datum_str else date.today()
+        except ValueError:
+            datum = date.today()
+        notiz = data.get('notiz') or None
+
+        if z.hat_tarife:
+            try:
+                wert_ht = float(data['wert_ht'])
+                wert_nt = float(data['wert_nt'])
+            except (KeyError, ValueError, TypeError):
+                return jsonify({'error': 'wert_ht und wert_nt erforderlich'}), 400
+            db.add(Ablesung(zaehler_id=zaehler_id, wert=wert_ht, datum=datum, tarif='HT', notiz=notiz))
+            db.add(Ablesung(zaehler_id=zaehler_id, wert=wert_nt, datum=datum, tarif='NT', notiz=notiz))
+            db.commit()
+            return jsonify({'ok': True, 'wert_ht': wert_ht, 'wert_nt': wert_nt,
+                            'gesamt': round(wert_ht + wert_nt, 3), 'datum': datum.isoformat()})
+        else:
+            try:
+                wert = float(data['wert'])
+            except (KeyError, ValueError, TypeError):
+                return jsonify({'error': 'wert fehlt oder ungültig'}), 400
+            db.add(Ablesung(zaehler_id=zaehler_id, wert=wert, datum=datum, notiz=notiz))
+            db.commit()
+            return jsonify({'ok': True, 'wert': wert, 'datum': datum.isoformat()})
 
     return app
 

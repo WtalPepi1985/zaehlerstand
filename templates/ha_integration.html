@@ -1,0 +1,263 @@
+{% extends 'base.html' %}
+{% block title %}HA-Integration{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0"><i class="bi bi-house-gear me-2"></i>Home Assistant Integration</h4>
+</div>
+
+{# ── Globale Verbindung ───────────────────────────────────────── #}
+<div class="card shadow-sm mb-4">
+    <div class="card-header fw-semibold">
+        <i class="bi bi-plug me-2"></i>Verbindung
+    </div>
+    <div class="card-body">
+        <form method="post" class="row g-3 align-items-end">
+            <input type="hidden" name="action" value="save_global">
+            <div class="col-12 col-md-5">
+                <label class="form-label fw-semibold">HA-Server URL</label>
+                <input type="url" class="form-control" name="ha_url"
+                       value="{{ cfg.ha_url }}"
+                       placeholder="http://10.10.4.21:8123">
+            </div>
+            <div class="col-12 col-md-5">
+                <label class="form-label fw-semibold">Long-Lived Access Token</label>
+                <div class="input-group">
+                    <input type="password" class="form-control" name="ha_token"
+                           id="ha_token_input"
+                           value="{{ cfg.ha_token }}"
+                           placeholder="eyJ…">
+                    <button type="button" class="btn btn-outline-secondary"
+                            onclick="toggleToken()">
+                        <i class="bi bi-eye" id="token_eye"></i>
+                    </button>
+                </div>
+                <div class="form-text">HA → Profil → Langlebige Zugriffstoken</div>
+            </div>
+            <div class="col-auto d-flex gap-2">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-circle me-1"></i>Speichern
+                </button>
+                <button type="button" class="btn btn-outline-secondary"
+                        onclick="testVerbindung()">
+                    <i class="bi bi-wifi me-1"></i>Test
+                </button>
+            </div>
+        </form>
+        <div id="conn_result" class="mt-2" style="display:none;"></div>
+    </div>
+</div>
+
+{# ── Tanks ────────────────────────────────────────────────────── #}
+<div class="card shadow-sm mb-4">
+    <div class="card-header fw-semibold">
+        <i class="bi bi-fuel-pump me-2"></i>Tanks
+    </div>
+    {% if not tanks %}
+    <div class="card-body text-muted">Keine Tanks vorhanden.</div>
+    {% else %}
+    <div class="list-group list-group-flush">
+    {% for t in tanks %}
+    <div class="list-group-item py-3">
+        <div class="d-flex align-items-center mb-2">
+            <i class="bi bi-fuel-pump me-2" style="color:{{ t.farbe }}"></i>
+            <strong>{{ t.name }}</strong>
+            {% if t.sensor_modus == 'abstand' %}
+            <span class="badge bg-info-subtle text-info border ms-2 small">Abstand</span>
+            {% else %}
+            <span class="badge bg-secondary-subtle text-secondary border ms-2 small">Füllstand</span>
+            {% endif %}
+            {% if t.sensor_einheit %}
+            <span class="badge bg-light text-dark border ms-1 small">× {{ t.umrechnungsfaktor }} = cm</span>
+            {% endif %}
+        </div>
+        <form method="post" class="row g-2 align-items-end">
+            <input type="hidden" name="action" value="save_tank">
+            <input type="hidden" name="tank_id" value="{{ t.id }}">
+            <div class="col-12 col-sm-7 col-lg-5">
+                <label class="form-label small">HA-Entity (Sensor)</label>
+                <input type="text" class="form-control form-control-sm font-monospace"
+                       name="ha_entity"
+                       value="{{ t.ha_entity or '' }}"
+                       placeholder="sensor.heizoltank_abstand_mm">
+            </div>
+            <div class="col-auto d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-floppy me-1"></i>Speichern
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="testEntity('tank', {{ t.id }}, this)"
+                        {% if not t.ha_entity %}disabled{% endif %}>
+                    <i class="bi bi-eye me-1"></i>Wert lesen
+                </button>
+                <button type="button" class="btn btn-sm btn-success"
+                        onclick="abrufen('tank', {{ t.id }}, this)"
+                        {% if not t.ha_entity %}disabled{% endif %}>
+                    <i class="bi bi-cloud-download me-1"></i>Abrufen &amp; Speichern
+                </button>
+            </div>
+        </form>
+        <div id="tank_result_{{ t.id }}" class="mt-2" style="display:none;"></div>
+    </div>
+    {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+{# ── Zähler ───────────────────────────────────────────────────── #}
+<div class="card shadow-sm mb-5">
+    <div class="card-header fw-semibold">
+        <i class="bi bi-speedometer2 me-2"></i>Zähler
+    </div>
+    {% if not zaehler_liste %}
+    <div class="card-body text-muted">Keine Zähler vorhanden.</div>
+    {% else %}
+    <div class="list-group list-group-flush">
+    {% for z in zaehler_liste %}
+    <div class="list-group-item py-3">
+        <div class="d-flex align-items-center mb-2">
+            <i class="bi {{ z.icon }} me-2" style="color:{{ z.farbe }}"></i>
+            <strong>{{ z.name }}</strong>
+            <span class="text-muted small ms-2">{{ z.einheit }}</span>
+            {% if z.hat_tarife %}
+            <span class="badge bg-warning-subtle text-warning border ms-2 small">HT/NT</span>
+            {% endif %}
+        </div>
+        <form method="post" class="row g-2 align-items-end">
+            <input type="hidden" name="action" value="save_zaehler">
+            <input type="hidden" name="zaehler_id" value="{{ z.id }}">
+            {% if z.hat_tarife %}
+            <div class="col-12 col-sm-5 col-lg-4">
+                <label class="form-label small">HA-Entity Haupttarif (HT)</label>
+                <input type="text" class="form-control form-control-sm font-monospace"
+                       name="ha_entity_ht"
+                       value="{{ z.ha_entity_ht or '' }}"
+                       placeholder="sensor.strom_ht_kwh">
+            </div>
+            <div class="col-12 col-sm-5 col-lg-4">
+                <label class="form-label small">HA-Entity Nebentarif (NT)</label>
+                <input type="text" class="form-control form-control-sm font-monospace"
+                       name="ha_entity_nt"
+                       value="{{ z.ha_entity_nt or '' }}"
+                       placeholder="sensor.strom_nt_kwh">
+            </div>
+            {% else %}
+            <div class="col-12 col-sm-7 col-lg-5">
+                <label class="form-label small">HA-Entity (Sensor)</label>
+                <input type="text" class="form-control form-control-sm font-monospace"
+                       name="ha_entity"
+                       value="{{ z.ha_entity or '' }}"
+                       placeholder="sensor.warmwasser_m3">
+            </div>
+            {% endif %}
+            <div class="col-auto d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-floppy me-1"></i>Speichern
+                </button>
+                {% set has_entity = (z.hat_tarife and z.ha_entity_ht and z.ha_entity_nt) or (not z.hat_tarife and z.ha_entity) %}
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="testEntity('zaehler', {{ z.id }}, this)"
+                        {% if not has_entity %}disabled{% endif %}>
+                    <i class="bi bi-eye me-1"></i>Wert lesen
+                </button>
+                <button type="button" class="btn btn-sm btn-success"
+                        onclick="abrufen('zaehler', {{ z.id }}, this)"
+                        {% if not has_entity %}disabled{% endif %}>
+                    <i class="bi bi-cloud-download me-1"></i>Abrufen &amp; Speichern
+                </button>
+            </div>
+        </form>
+        <div id="zaehler_result_{{ z.id }}" class="mt-2" style="display:none;"></div>
+    </div>
+    {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleToken() {
+    const inp = document.getElementById('ha_token_input');
+    const eye = document.getElementById('token_eye');
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        eye.className = 'bi bi-eye-slash';
+    } else {
+        inp.type = 'password';
+        eye.className = 'bi bi-eye';
+    }
+}
+
+function showResult(el, data, isError) {
+    el.style.display = '';
+    el.innerHTML = isError
+        ? `<span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>${data}</span>`
+        : `<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>${data}</span>`;
+}
+
+async function testVerbindung() {
+    const el = document.getElementById('conn_result');
+    el.style.display = '';
+    el.innerHTML = '<span class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Verbinde…</span>';
+    try {
+        const resp = await fetch('/api/tanks');
+        if (resp.ok) {
+            showResult(el, 'Verbindung ok (API erreichbar)', false);
+        } else {
+            showResult(el, `Fehler ${resp.status}`, true);
+        }
+    } catch (e) {
+        showResult(el, e.message, true);
+    }
+}
+
+async function testEntity(typ, id, btn) {
+    const el = document.getElementById(`${typ}_result_${id}`);
+    el.style.display = '';
+    el.innerHTML = '<span class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Lese HA-Wert…</span>';
+    const form = new FormData();
+    form.append('nur_test', '1');
+    try {
+        const resp = await fetch(`/${typ === 'tank' ? 'tanks' : 'zaehler'}/${id}/ha-abrufen`, {method:'POST', body: form});
+        const data = await resp.json();
+        if (data.ok) {
+            let unit = data.ha_unit ? ` ${data.ha_unit}` : '';
+            let msg = '';
+            if (data.wert !== undefined)      msg = `HA-Wert: <strong>${data.wert}${unit}</strong>`;
+            if (data.wert_ht !== undefined)   msg = `HT: <strong>${data.wert_ht}${unit}</strong> | NT: <strong>${data.wert_nt}${unit}</strong> | Σ: <strong>${data.gesamt}</strong>`;
+            if (data.fuellstand_cm !== undefined) msg += ` → <strong>${data.fuellstand_cm} cm</strong> = <strong>${data.fuellstand_liter} L</strong>`;
+            showResult(el, msg, false);
+        } else {
+            showResult(el, data.error || 'Unbekannter Fehler', true);
+        }
+    } catch(e) {
+        showResult(el, e.message, true);
+    }
+}
+
+async function abrufen(typ, id, btn) {
+    if (!confirm('Wert aus HA abrufen und als neue Ablesung speichern?')) return;
+    const el = document.getElementById(`${typ}_result_${id}`);
+    el.style.display = '';
+    el.innerHTML = '<span class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Abrufe und speichere…</span>';
+    try {
+        const resp = await fetch(`/${typ === 'tank' ? 'tanks' : 'zaehler'}/${id}/ha-abrufen`, {method:'POST', body: new FormData()});
+        const data = await resp.json();
+        if (data.ok) {
+            let unit = data.ha_unit ? ` ${data.ha_unit}` : '';
+            let msg = '';
+            if (data.wert !== undefined)      msg = `Gespeichert: <strong>${data.wert}${unit}</strong>`;
+            if (data.wert_ht !== undefined)   msg = `Gespeichert: HT <strong>${data.wert_ht}${unit}</strong> | NT <strong>${data.wert_nt}${unit}</strong>`;
+            if (data.fuellstand_liter !== undefined) msg = `Gespeichert: <strong>${data.fuellstand_cm} cm</strong> = <strong>${data.fuellstand_liter} L</strong>`;
+            showResult(el, msg, false);
+        } else {
+            showResult(el, data.error || 'Unbekannter Fehler', true);
+        }
+    } catch(e) {
+        showResult(el, e.message, true);
+    }
+}
+</script>
+{% endblock %}

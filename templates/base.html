@@ -31,6 +31,10 @@
                     <a class="nav-link {% if request.endpoint == 'einstellungen' %}active{% endif %}"
                        href="{{ url_for('einstellungen') }}"><i class="bi bi-gear me-1"></i>Einstellungen</a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if request.endpoint == 'ha_integration' %}active{% endif %}"
+                       href="{{ url_for('ha_integration') }}"><i class="bi bi-house-gear me-1"></i>HA</a>
+                </li>
             </ul>
         </div>
     </div>
@@ -64,6 +68,10 @@
     <a href="{{ url_for('einstellungen') }}"
        class="nav-link flex-fill text-center {% if request.endpoint == 'einstellungen' %}active{% endif %}">
         <i class="bi bi-gear-fill"></i>Einstellungen
+    </a>
+    <a href="{{ url_for('ha_integration') }}"
+       class="nav-link flex-fill text-center {% if request.endpoint == 'ha_integration' %}active{% endif %}">
+        <i class="bi bi-house-gear-fill"></i>HA
     </a>
 </nav>
 

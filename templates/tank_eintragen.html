@@ -51,9 +51,18 @@
                            placeholder="z.B. 95"
                            autofocus>
                     <span class="input-group-text">cm</span>
+                    {% if tank.ha_entity %}
+                    <button type="button" class="btn btn-outline-secondary"
+                            id="ha_btn" onclick="holVonHA()" title="Aktuellen Wert aus Home Assistant laden">
+                        <i class="bi bi-house-gear me-1"></i>Aus HA
+                    </button>
+                    {% endif %}
                 </div>
                 {% if tank.hoehe_mm %}
                 <div class="form-text">Max. {{ (tank.hoehe_mm / 10)|int }} cm</div>
+                {% endif %}
+                {% if tank.ha_entity %}
+                <div id="ha_status" class="form-text" style="display:none;"></div>
                 {% endif %}
             </div>
 
@@ -140,6 +149,42 @@
 <script>
 const LPC = {{ tank.liter_pro_cm }};
 const KAP = {{ tank.kapazitaet_liter if tank.kapazitaet_liter else 'null' }};
+
+{% if tank.ha_entity %}
+async function holVonHA() {
+    const btn = document.getElementById('ha_btn');
+    const status = document.getElementById('ha_status');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Lade…';
+    status.style.display = '';
+    status.className = 'form-text text-muted';
+    status.textContent = 'Verbinde mit Home Assistant…';
+
+    try {
+        const form = new FormData();
+        form.append('nur_test', '1');
+        const resp = await fetch('/tanks/{{ tank.id }}/ha-abrufen', { method: 'POST', body: form });
+        const data = await resp.json();
+
+        if (data.ok) {
+            const inp = document.getElementById('fuellstand_cm');
+            inp.value = String(data.fuellstand_cm).replace('.', ',');
+            inp.dispatchEvent(new Event('input'));
+            status.className = 'form-text text-success';
+            status.innerHTML = `<i class="bi bi-check-circle me-1"></i>HA-Wert: ${data.roh_wert} ${data.ha_unit} → ${data.fuellstand_cm} cm`;
+        } else {
+            status.className = 'form-text text-danger';
+            status.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>${data.error}`;
+        }
+    } catch (e) {
+        status.className = 'form-text text-danger';
+        status.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>${e.message}`;
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-house-gear me-1"></i>Aus HA';
+    }
+}
+{% endif %}
 
 document.getElementById('fuellstand_cm').addEventListener('input', function () {
     const cm = parseFloat(this.value.replace(',', '.'));

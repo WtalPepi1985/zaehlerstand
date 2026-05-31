@@ -68,6 +68,11 @@
                 {% if t.betrst_zaehler %}
                 <span class="ms-2"><i class="bi bi-clock me-1"></i>{{ t.betrst_zaehler.name }}</span>
                 {% endif %}
+                {% if t.sensor_einheit %}
+                <span class="ms-2 badge bg-secondary-subtle text-secondary border">
+                    <i class="bi bi-plug me-1"></i>API {{ t.sensor_modus or 'fuellstand' }} · {{ t.sensor_einheit }}
+                </span>
+                {% endif %}
             </div>
             {% endif %}
         </div>
@@ -80,6 +85,10 @@
                 <a href="{{ url_for('tank_verlauf', tank_id=t.id) }}"
                    class="btn btn-sm btn-outline-secondary">
                     <i class="bi bi-list-ul me-1"></i>Verlauf
+                </a>
+                <a href="http://10.10.4.50:5000/api/tanks/{{ t.id }}" target="_blank"
+                   class="btn btn-sm btn-outline-info" title="API: aktueller Stand als JSON">
+                    <i class="bi bi-braces"></i>
                 </a>
                 <a href="{{ url_for('tank_bearbeiten', tank_id=t.id) }}"
                    class="btn btn-sm btn-outline-secondary ms-auto">

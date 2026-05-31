@@ -44,11 +44,19 @@
                     <span class="badge" style="background-color: #6c757d">HT</span>
                     Haupttarif ({{ zaehler.einheit }})
                 </label>
-                <input type="text" class="form-control form-control-lg"
-                       name="wert_ht" required
-                       placeholder="z.B. 8765,432"
-                       inputmode="decimal"
-                       autofocus>
+                <div class="input-group input-group-lg">
+                    <input type="text" class="form-control form-control-lg"
+                           id="wert_ht" name="wert_ht" required
+                           placeholder="z.B. 8765,432"
+                           inputmode="decimal"
+                           autofocus>
+                    {% if zaehler.ha_entity_ht and zaehler.ha_entity_nt %}
+                    <button type="button" class="btn btn-outline-secondary"
+                            id="ha_btn" onclick="holVonHA()" title="Aus Home Assistant laden">
+                        <i class="bi bi-house-gear me-1"></i>Aus HA
+                    </button>
+                    {% endif %}
+                </div>
                 <div class="form-text">Hochtarif / Tagstrom</div>
             </div>
             <div class="mb-3">
@@ -57,22 +65,36 @@
                     Nebentarif ({{ zaehler.einheit }})
                 </label>
                 <input type="text" class="form-control form-control-lg"
-                       name="wert_nt" required
+                       id="wert_nt" name="wert_nt" required
                        placeholder="z.B. 3210,987"
                        inputmode="decimal">
                 <div class="form-text">Niedertarif / Nachtstrom</div>
             </div>
+            {% if zaehler.ha_entity_ht and zaehler.ha_entity_nt %}
+            <div id="ha_status" class="mb-3" style="display:none;"></div>
+            {% endif %}
             {% else %}
             <!-- Einzel-Zähler Eingabe -->
             <div class="mb-3">
                 <label for="wert" class="form-label fw-semibold">
                     Zählerstand ({{ zaehler.einheit }})
                 </label>
-                <input type="text" class="form-control form-control-lg"
-                       id="wert" name="wert" required
-                       placeholder="z.B. 12345,678"
-                       inputmode="decimal"
-                       autofocus>
+                <div class="input-group input-group-lg">
+                    <input type="text" class="form-control form-control-lg"
+                           id="wert" name="wert" required
+                           placeholder="z.B. 12345,678"
+                           inputmode="decimal"
+                           autofocus>
+                    {% if zaehler.ha_entity %}
+                    <button type="button" class="btn btn-outline-secondary"
+                            id="ha_btn" onclick="holVonHA()" title="Aus Home Assistant laden">
+                        <i class="bi bi-house-gear me-1"></i>Aus HA
+                    </button>
+                    {% endif %}
+                </div>
+                {% if zaehler.ha_entity %}
+                <div id="ha_status" class="form-text" style="display:none;"></div>
+                {% endif %}
             </div>
             {% endif %}
 
@@ -103,4 +125,49 @@
 
 </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if (zaehler.hat_tarife and zaehler.ha_entity_ht and zaehler.ha_entity_nt) or (not zaehler.hat_tarife and zaehler.ha_entity) %}
+<script>
+async function holVonHA() {
+    const btn = document.getElementById('ha_btn');
+    const status = document.getElementById('ha_status');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Lade…';
+    status.style.display = '';
+    status.className = 'form-text text-muted';
+    status.textContent = 'Verbinde mit Home Assistant…';
+
+    try {
+        const form = new FormData();
+        form.append('nur_test', '1');
+        const resp = await fetch('/zaehler/{{ zaehler.id }}/ha-abrufen', { method: 'POST', body: form });
+        const data = await resp.json();
+
+        if (data.ok) {
+            {% if zaehler.hat_tarife %}
+            document.getElementById('wert_ht').value = String(data.wert_ht).replace('.', ',');
+            document.getElementById('wert_nt').value = String(data.wert_nt).replace('.', ',');
+            status.className = 'alert alert-success py-2 small';
+            status.innerHTML = `<i class="bi bi-check-circle me-1"></i>HT: <strong>${data.wert_ht}</strong> | NT: <strong>${data.wert_nt}</strong> ${data.ha_unit || ''}`;
+            {% else %}
+            document.getElementById('wert').value = String(data.wert).replace('.', ',');
+            status.className = 'form-text text-success';
+            status.innerHTML = `<i class="bi bi-check-circle me-1"></i>HA-Wert: ${data.wert} ${data.ha_unit || ''}`;
+            {% endif %}
+        } else {
+            status.className = 'form-text text-danger';
+            status.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>${data.error}`;
+        }
+    } catch (e) {
+        status.className = 'form-text text-danger';
+        status.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>${e.message}`;
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-house-gear me-1"></i>Aus HA';
+    }
+}
+</script>
+{% endif %}
 {% endblock %}
